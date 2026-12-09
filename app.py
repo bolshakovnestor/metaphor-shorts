@@ -99,7 +99,7 @@ def run(fn, *args):
     bar = st.progress(0.0, text="Підготовка…")
     status = st.empty()
     try:
-        if fn is P.analyze_url:
+        if fn in (P.analyze_url, P.analyze_media):
             rep = fn(client, *args, progress=lambda x: bar.progress(x, text="Аналіз речень…"),
                      log=lambda m: status.info(m))
         else:
@@ -117,7 +117,9 @@ def run(fn, *args):
                     "1. Відкрити вкладку **«Збережені аналізи»** — там наведено готові розбори "
                     "реальних відео YouTube Shorts.\n"
                     "2. Скористатися вкладкою **«Текст»** і вставити англомовний фрагмент.\n"
-                    "3. Завантажити файл субтитрів у вкладці **«Файл .srt / .vtt»**.\n\n"
+                    "3. Завантажити саме відео (mp4) або аудіо у вкладці **«Аудіо / відеофайл»** — "
+                    "повний цикл із розпізнаванням мовлення працює і тут.\n"
+                    "4. Завантажити файл субтитрів у вкладці **«Файл .srt / .vtt»**.\n\n"
                     "Повний цикл із завантаженням відео за посиланням працює в локальній версії "
                     "застосунку і демонструється окремо.")
         else:
@@ -146,15 +148,25 @@ st.title("Метафори в субтитрах YouTube Shorts")
 st.markdown("<p class='lead'>Доналаштована на VU Amsterdam Metaphor Corpus модель gpt-4o пропонує слова-кандидати, "
             "окремий етап перевіряє їх за процедурою MIP і збирає в метафоричні фрази.</p>", unsafe_allow_html=True)
 
-t_url, t_text, t_srt, t_saved = st.tabs(["Посилання на Shorts", "Текст", "Файл .srt / .vtt", "Збережені аналізи"])
+t_url, t_media, t_text, t_srt, t_saved = st.tabs(
+    ["Посилання на Shorts", "Аудіо / відеофайл", "Текст", "Файл .srt / .vtt", "Збережені аналізи"])
 
 with t_url:
     url = st.text_input("Посилання", placeholder="https://www.youtube.com/shorts/…")
     st.caption("У цій онлайн-версії завантаження відео з YouTube може бути недоступним через "
                "обмеження для серверних IP-адрес. Готові розбори реальних відео — у вкладці "
-               "«Збережені аналізи».")
+               "«Збережені аналізи», а повний цикл із власним відеофайлом — у вкладці «Аудіо / відеофайл».")
     if st.button("Проаналізувати відео", type="primary", disabled=not url):
         run(P.analyze_url, url.strip())
+
+with t_media:
+    st.caption("Відео або аудіо англомовного Shorts (mp4, m4a, mp3, wav, webm; до 24 МБ). "
+               "Конвеєр той самий, що й для посилання: Whisper → детектор → верифікація MIP.")
+    media = st.file_uploader("Файл", type=["mp4", "m4a", "mp3", "wav", "webm", "mpeg", "mpga"])
+    if media is not None and media.type and media.type.startswith("video"):
+        st.video(media)
+    if st.button("Проаналізувати файл", type="primary", disabled=media is None):
+        run(P.analyze_media, media.getvalue(), media.name)
 
 with t_text:
     txt = st.text_area("Англійський текст", height=140,
@@ -191,6 +203,9 @@ rep = st.session_state.get("report")
 if rep:
     st.divider()
     src, stt = rep["source"], rep["stats"]
+    if src.get("type") == "media":
+        st.subheader(src.get("title") or "Файл")
+        st.caption(f'Завантажений файл  |  {src.get("duration") or "?"} с')
     if src.get("type") == "youtube":
         st.subheader(src.get("title") or "Відео")
         st.caption(f'{src.get("uploader") or ""}  |  {src.get("duration") or "?"} с  |  {src.get("webpage_url") or src.get("url")}')

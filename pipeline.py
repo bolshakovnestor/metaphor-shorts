@@ -411,6 +411,26 @@ def analyze_url(client: OpenAI, url: str, progress=None, log=None) -> dict:
     return build_report({"type": "youtube", "url": url, **meta}, out, text, duration / 60)
 
 
+def analyze_media(client: OpenAI, data: bytes, name: str, progress=None, log=None) -> dict:
+    """Аудіо- чи відеофайл (mp4, m4a, mp3, wav, webm) -> Whisper -> той самий конвеєр, що й для посилання.
+    Працює в хмарі, де YouTube блокує завантаження за посиланням."""
+    log = log or (lambda *_: None)
+    if len(data) > 24 * 1024 * 1024:
+        raise ValueError("Файл більший за 24 МБ — ліміт API транскрибації. Обріж відео або збережи лише аудіо.")
+    ext = os.path.splitext(name or "")[1].lower() or ".mp4"
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, "media" + ext)
+        with open(path, "wb") as f:
+            f.write(data)
+        log("Транскрибація (Whisper)…")
+        text, segs, duration = transcribe(client, path)
+    sents = segments_to_sentences(segs)
+    log(f"Аналіз {len(sents)} речень…")
+    out = analyze_sentences(client, sents, progress=progress)
+    return build_report({"type": "media", "file": name, "title": name, "duration": round(duration)},
+                        out, text, duration / 60)
+
+
 def analyze_text(client: OpenAI, text: str, progress=None) -> dict:
     sents = text_to_sentences(text)
     return build_report({"type": "text"}, analyze_sentences(client, sents, progress=progress), text)

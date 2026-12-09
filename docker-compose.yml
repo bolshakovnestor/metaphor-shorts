@@ -1,0 +1,11 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env          # OPENAI_API_KEY=sk-...  (файл не комітиться)
+    environment:
+      VERIFIER_PASSES: "3"
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./results:/app/results   # нові аналізи зберігаються на сервері
